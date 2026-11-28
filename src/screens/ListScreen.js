@@ -15,6 +15,8 @@ import {
   getMagnitudeColor,
 } from '../utils/earthquakeHelpers';
 
+const PAGE_SIZE = 10;
+
 // Ana API (Kandilli) yanıt vermezse yedek USGS verisini aynı veri yapısına dönüştürür
 function normalizeUsgsFeatures(features = []) {
   return features.map((item) => {
@@ -48,6 +50,8 @@ function normalizeUsgsFeatures(features = []) {
 export default function ListScreen({ navigation }) {
   const [earthquakes, setEarthquakes] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
+  // Ek Kural 6: İlk 10 kayıt görünür, "Daha fazla" ile 10'ar 10'ar eklenir
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -70,6 +74,7 @@ export default function ListScreen({ navigation }) {
       );
 
       setEarthquakes(filteredByDepth);
+      setVisibleCount(PAGE_SIZE);
     } catch (primaryErr) {
       try {
         // Ana servis çalışmazsa dokümanda belirtilen yedek USGS servisini dene
@@ -80,6 +85,7 @@ export default function ListScreen({ navigation }) {
           (item) => Number(item.depth) <= 10
         );
         setEarthquakes(filteredByDepth);
+        setVisibleCount(PAGE_SIZE);
       } catch (fallbackErr) {
         setError('Deprem verileri alınırken bağlantı hatası oluştu.');
       }
@@ -92,6 +98,12 @@ export default function ListScreen({ navigation }) {
     fetchEarthquakes();
   }, []);
 
+  const handleSearchChange = (text) => {
+    setSearchQuery(text);
+    // Arama değiştiğinde tekrar ilk 10 kayıttan başla
+    setVisibleCount(PAGE_SIZE);
+  };
+
   // Büyük/küçük harfe duyarsız arama süzmesi (title alanına göre)
   const filteredEarthquakes = earthquakes.filter((item) => {
     if (!searchQuery.trim()) {
@@ -101,6 +113,14 @@ export default function ListScreen({ navigation }) {
     const titleLower = String(item.title || '').toLocaleLowerCase('tr-TR');
     return titleLower.includes(queryLower);
   });
+
+  // Ek Kural 6: Yalnızca visibleCount kadar kaydı dilimleyerek göster
+  const displayedEarthquakes = filteredEarthquakes.slice(0, visibleCount);
+  const hasMoreRecords = visibleCount < filteredEarthquakes.length;
+
+  const handleLoadMore = () => {
+    setVisibleCount((prev) => prev + PAGE_SIZE);
+  };
 
   const renderItem = ({ item }) => {
     const badgeColor = getMagnitudeColor(item.mag);
@@ -155,7 +175,8 @@ export default function ListScreen({ navigation }) {
           {STUDENT_INFO.topicCode} · {STUDENT_INFO.topicTitle}
         </Text>
         <Text style={styles.bannerSub}>
-          Varyant: {STUDENT_INFO.variant} ({filteredEarthquakes.length} kayıt)
+          Varyant: {STUDENT_INFO.variant} · Gösterilen:{' '}
+          {displayedEarthquakes.length} / {filteredEarthquakes.length}
         </Text>
         <View style={styles.legendRow}>
           <View style={styles.legendItem}>
@@ -190,7 +211,7 @@ export default function ListScreen({ navigation }) {
             placeholder="Deprem bölgesi veya şehir ara..."
             placeholderTextColor={COLORS.textSecondary}
             value={searchQuery}
-            onChangeText={setSearchQuery}
+            onChangeText={handleSearchChange}
             autoCapitalize="none"
             autoCorrect={false}
           />
@@ -198,7 +219,7 @@ export default function ListScreen({ navigation }) {
       </View>
 
       <FlatList
-        data={filteredEarthquakes}
+        data={displayedEarthquakes}
         keyExtractor={(item) => String(item.earthquake_id)}
         renderItem={renderItem}
         contentContainerStyle={styles.listContent}
@@ -209,6 +230,23 @@ export default function ListScreen({ navigation }) {
               Aramanızla eşleşen deprem kaydı bulunamadı.
             </Text>
           </View>
+        }
+        ListFooterComponent={
+          hasMoreRecords ? (
+            <TouchableOpacity
+              style={styles.loadMoreButton}
+              activeOpacity={0.8}
+              onPress={handleLoadMore}
+            >
+              <Text style={styles.loadMoreText}>
+                Daha fazla (+10 kayıt göster)
+              </Text>
+            </TouchableOpacity>
+          ) : filteredEarthquakes.length > 0 ? (
+            <Text style={styles.allLoadedText}>
+              Tüm kayıtlar gösteriliyor ({filteredEarthquakes.length})
+            </Text>
+          ) : null
         }
       />
     </View>
@@ -307,6 +345,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: 16,
+    paddingBottom: 28,
   },
   card: {
     backgroundColor: COLORS.card,
@@ -369,5 +408,23 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: COLORS.textSecondary,
     textAlign: 'center',
+  },
+  loadMoreButton: {
+    backgroundColor: COLORS.primary,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  loadMoreText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  allLoadedText: {
+    textAlign: 'center',
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 8,
   },
 });
