@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   Linking,
   ScrollView,
@@ -7,16 +7,41 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../constants/config';
 import {
   formatRelativeTime,
   getMagnitudeColor,
 } from '../utils/earthquakeHelpers';
+import {
+  isEarthquakeSaved,
+  removeEarthquake,
+  saveEarthquake,
+} from '../utils/storage';
 
 export default function DetailScreen({ route }) {
   // Seçilen deprem kaydı navigasyon parametresiyle (route.params) alınır (global değişken yok)
   const { earthquake } = route.params || {};
+  const [isSaved, setIsSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const checkSavedState = async () => {
+        if (!earthquake?.earthquake_id) return;
+        const saved = await isEarthquakeSaved(earthquake.earthquake_id);
+        if (active) {
+          setIsSaved(saved);
+        }
+      };
+      checkSavedState();
+      return () => {
+        active = false;
+      };
+    }, [earthquake?.earthquake_id])
+  );
 
   if (!earthquake) {
     return (
@@ -25,6 +50,23 @@ export default function DetailScreen({ route }) {
       </View>
     );
   }
+
+  const handleToggleSave = async () => {
+    try {
+      setSaving(true);
+      if (isSaved) {
+        await removeEarthquake(earthquake.earthquake_id);
+        setIsSaved(false);
+      } else {
+        await saveEarthquake(earthquake);
+        setIsSaved(true);
+      }
+    } catch (error) {
+      console.error('Kayıt durumu güncellenemedi:', error);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const badgeColor = getMagnitudeColor(earthquake.mag);
   const relativeTime = formatRelativeTime(
@@ -84,6 +126,26 @@ export default function DetailScreen({ route }) {
           </View>
         </View>
       </View>
+
+      {/* Kaydet / Kaydedilenlerden Çıkar Düğmesi (AsyncStorage) */}
+      <TouchableOpacity
+        style={[
+          styles.saveButton,
+          isSaved ? styles.savedActiveButton : styles.saveDefaultButton,
+        ]}
+        activeOpacity={0.8}
+        disabled={saving}
+        onPress={handleToggleSave}
+      >
+        <Ionicons
+          name={isSaved ? 'bookmark' : 'bookmark-outline'}
+          size={20}
+          color="#FFFFFF"
+        />
+        <Text style={styles.saveButtonText}>
+          {isSaved ? 'Kaydedilenlerden Çıkar' : 'Kaydet'}
+        </Text>
+      </TouchableOpacity>
 
       {/* K13 Konu Kartı Detay Alanları (İki sütunlu Etiket <-> Değer yapısı) */}
       <View style={styles.infoCard}>
@@ -242,7 +304,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
     borderTopWidth: 5,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   headerTopRow: {
     flexDirection: 'row',
@@ -282,6 +344,26 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: 'bold',
     fontSize: 20,
+  },
+  saveButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 13,
+    borderRadius: 10,
+    marginBottom: 16,
+    gap: 8,
+  },
+  saveDefaultButton: {
+    backgroundColor: COLORS.primary,
+  },
+  savedActiveButton: {
+    backgroundColor: COLORS.magHigh,
+  },
+  saveButtonText: {
+    color: '#FFFFFF',
+    fontWeight: 'bold',
+    fontSize: 15,
   },
   infoCard: {
     backgroundColor: COLORS.card,
