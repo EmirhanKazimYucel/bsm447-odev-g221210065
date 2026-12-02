@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -52,6 +53,7 @@ export default function ListScreen({ navigation }) {
   const [searchQuery, setSearchQuery] = useState('');
   // Ek Kural 6: İlk 10 kayıt görünür, "Daha fazla" ile 10'ar 10'ar eklenir
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [dataSource, setDataSource] = useState('Kandilli Rasathanesi');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -67,6 +69,9 @@ export default function ListScreen({ navigation }) {
 
       const json = await response.json();
       const rawList = Array.isArray(json.result) ? json.result : [];
+      if (rawList.length === 0) {
+        throw new Error('Kandilli API boş kayıt döndürdü');
+      }
 
       // Varyant c süzmesi: Yalnızca derinliği 10 km ve altında olanlar (depth <= 10)
       const filteredByDepth = rawList.filter(
@@ -74,17 +79,22 @@ export default function ListScreen({ navigation }) {
       );
 
       setEarthquakes(filteredByDepth);
+      setDataSource('Kandilli Rasathanesi');
       setVisibleCount(PAGE_SIZE);
     } catch (primaryErr) {
       try {
         // Ana servis çalışmazsa dokümanda belirtilen yedek USGS servisini dene
         const fallbackRes = await fetch(API_ENDPOINTS.USGS_FALLBACK);
+        if (!fallbackRes.ok) {
+          throw new Error('Yedek USGS API yanıt vermedi');
+        }
         const fallbackJson = await fallbackRes.json();
         const normalized = normalizeUsgsFeatures(fallbackJson.features);
         const filteredByDepth = normalized.filter(
           (item) => Number(item.depth) <= 10
         );
         setEarthquakes(filteredByDepth);
+        setDataSource('USGS (Yedek API)');
         setVisibleCount(PAGE_SIZE);
       } catch (fallbackErr) {
         setError('Deprem verileri alınırken bağlantı hatası oluştu.');
@@ -160,6 +170,12 @@ export default function ListScreen({ navigation }) {
   if (error) {
     return (
       <View style={styles.centerContainer}>
+        <Ionicons
+          name="cloud-offline-outline"
+          size={48}
+          color={COLORS.magHigh}
+          style={{ marginBottom: 12 }}
+        />
         <Text style={styles.errorText}>{error}</Text>
         <TouchableOpacity style={styles.retryButton} onPress={fetchEarthquakes}>
           <Text style={styles.retryButtonText}>Tekrar Dene</Text>
@@ -171,31 +187,52 @@ export default function ListScreen({ navigation }) {
   return (
     <View style={styles.container}>
       <View style={styles.banner}>
-        <Text style={styles.bannerTitle}>
-          {STUDENT_INFO.topicCode} · {STUDENT_INFO.topicTitle}
-        </Text>
-        <Text style={styles.bannerSub}>
-          Varyant: {STUDENT_INFO.variant} · Gösterilen:{' '}
-          {displayedEarthquakes.length} / {filteredEarthquakes.length}
-        </Text>
-        <View style={styles.legendRow}>
-          <View style={styles.legendItem}>
-            <View
-              style={[styles.legendDot, { backgroundColor: COLORS.magLow }]}
-            />
-            <Text style={styles.legendText}>{'< 3 Yeşil'}</Text>
+        <View style={styles.bannerTopRow}>
+          <View style={styles.bannerTextWrap}>
+            <Text style={styles.bannerTitle}>
+              {STUDENT_INFO.topicCode} · {STUDENT_INFO.topicTitle}
+            </Text>
+            <Text style={styles.bannerSub}>
+              Varyant: {STUDENT_INFO.variant} · Gösterilen:{' '}
+              {displayedEarthquakes.length} / {filteredEarthquakes.length}
+            </Text>
           </View>
-          <View style={styles.legendItem}>
-            <View
-              style={[styles.legendDot, { backgroundColor: COLORS.magMedium }]}
-            />
-            <Text style={styles.legendText}>3–3.9 Turuncu</Text>
+          <TouchableOpacity
+            style={styles.refreshIconBtn}
+            onPress={fetchEarthquakes}
+            accessibilityLabel="Verileri yenile"
+          >
+            <Ionicons name="refresh-outline" size={20} color={COLORS.primary} />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.metaRow}>
+          <View style={styles.legendRow}>
+            <View style={styles.legendItem}>
+              <View
+                style={[styles.legendDot, { backgroundColor: COLORS.magLow }]}
+              />
+              <Text style={styles.legendText}>{'< 3'}</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <View
+                style={[
+                  styles.legendDot,
+                  { backgroundColor: COLORS.magMedium },
+                ]}
+              />
+              <Text style={styles.legendText}>3–3.9</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <View
+                style={[styles.legendDot, { backgroundColor: COLORS.magHigh }]}
+              />
+              <Text style={styles.legendText}>{'≥ 4'}</Text>
+            </View>
           </View>
-          <View style={styles.legendItem}>
-            <View
-              style={[styles.legendDot, { backgroundColor: COLORS.magHigh }]}
-            />
-            <Text style={styles.legendText}>{'≥ 4 Kırmızı'}</Text>
+
+          <View style={styles.sourceBadge}>
+            <Text style={styles.sourceBadgeText}>{dataSource}</Text>
           </View>
         </View>
 
@@ -293,6 +330,15 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
+  bannerTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  bannerTextWrap: {
+    flex: 1,
+    marginRight: 8,
+  },
   bannerTitle: {
     fontSize: 15,
     fontWeight: 'bold',
@@ -303,25 +349,49 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 2,
   },
+  refreshIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+  },
   legendRow: {
     flexDirection: 'row',
-    marginTop: 8,
-    gap: 14,
+    gap: 12,
   },
   legendItem: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   legendDot: {
-    width: 10,
-    height: 10,
+    width: 9,
+    height: 9,
     borderRadius: 5,
-    marginRight: 5,
+    marginRight: 4,
   },
   legendText: {
     fontSize: 12,
     color: COLORS.textSecondary,
     fontWeight: '500',
+  },
+  sourceBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  sourceBadgeText: {
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontWeight: '600',
   },
   searchBox: {
     flexDirection: 'row',
@@ -355,6 +425,17 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderLeftWidth: 5,
     marginBottom: 12,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#0F172A',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 2,
+      },
+    }),
   },
   cardHeader: {
     flexDirection: 'row',
