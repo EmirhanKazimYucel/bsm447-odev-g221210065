@@ -48,7 +48,8 @@
 
 ## APK Bağlantısı
 
-- **Android APK (EAS Preview Build):** `<!-- EAS build sonrası indirme bağlantısı buraya eklenecek -->`
+- **Android APK (EAS Preview Build):** [APK İndir (EAS Build)](https://expo.dev/accounts/emirhann29/projects/bsm447-deprem-izleyici/builds/ee1ac764-2d82-4fc1-b3b6-47f38763fa58)
+- Doğrudan Bağlantı: `https://expo.dev/accounts/emirhann29/projects/bsm447-deprem-izleyici/builds/ee1ac764-2d82-4fc1-b3b6-47f38763fa58`
 - Üretim komutu:
   ```bash
   npx eas-cli build -p android --profile preview
@@ -58,7 +59,8 @@
 
 ## Ekran Kaydı Bağlantısı (En Fazla 1 Dakika)
 
-- **3 Ekranı Gösteren Video Bağlantısı:** `<!-- YouTube / Google Drive / GitHub video bağlantısı buraya eklenecek -->`
+- **3 Ekranı Gösteren Video Bağlantısı:** [Ekran Kaydını İzle (YouTube)](https://youtube.com/shorts/JSUF5BN-8Xg)
+- Doğrudan Bağlantı: `https://youtube.com/shorts/JSUF5BN-8Xg`
 
 ---
 
